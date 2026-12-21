@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { miroClient, handleMiroError } from "../miro-client.js";
+import { miroClient, apiPath, safely, jsonResult, textResult, queryParams } from "../miro-client.js";
+import { ADDITIVE, CHANGES_EXISTING, READ_ONLY } from "../annotations.js";
 import { boardIdParam } from "../schemas.js";
 
 const connectorIdParam = z.string().describe("Unique identifier of the connector");
@@ -45,6 +46,7 @@ function buildConnectorBody(args: Record<string, unknown>): Record<string, unkno
 export function registerConnectorTools(server: McpServer): void {
   server.registerTool("miro_create_connector", {
     description: "Create a connector (line/arrow) between two items on a Miro board",
+    annotations: ADDITIVE,
     inputSchema: {
       board_id: boardIdParam,
       start_item_id: z.string().describe("ID of the item where the connector starts"),
@@ -59,52 +61,41 @@ export function registerConnectorTools(server: McpServer): void {
       start_stroke_cap: z.enum(["none", "stealth", "diamond", "diamond_filled", "oval", "oval_filled", "arrow", "triangle", "triangle_filled", "erd_one", "erd_many", "erd_one_or_many", "erd_only_one", "erd_zero_or_many", "erd_zero_or_one"]).optional().describe("Start cap (arrowhead) style"),
       end_stroke_cap: z.enum(["none", "stealth", "diamond", "diamond_filled", "oval", "oval_filled", "arrow", "triangle", "triangle_filled", "erd_one", "erd_many", "erd_one_or_many", "erd_only_one", "erd_zero_or_many", "erd_zero_or_one"]).optional().describe("End cap (arrowhead) style"),
     },
-  }, async (args) => {
-    try {
-      const body = buildConnectorBody(args);
-      const result = await miroClient.post(`/boards/${args.board_id}/connectors`, body);
-      return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
-    } catch (error) {
-      return handleMiroError(error);
-    }
-  });
+  }, safely(async (args) => {
+    const body = buildConnectorBody(args);
+    const result = await miroClient.post(apiPath`/boards/${args.board_id}/connectors`, body);
+    return jsonResult(result);
+  }));
 
   server.registerTool("miro_list_connectors", {
     description: "List all connectors on a Miro board",
+    annotations: READ_ONLY,
     inputSchema: {
       board_id: boardIdParam,
       limit: z.number().min(10).max(50).optional().describe("Max connectors to return (10-50)"),
       cursor: z.string().optional().describe("Cursor for pagination"),
     },
-  }, async (args) => {
-    try {
-      const params: Record<string, string> = {};
-      if (args.limit) params.limit = String(args.limit);
-      if (args.cursor) params.cursor = args.cursor;
-      const result = await miroClient.get(`/boards/${args.board_id}/connectors`, params);
-      return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
-    } catch (error) {
-      return handleMiroError(error);
-    }
-  });
+  }, safely(async (args) => {
+    const params = queryParams({ limit: args.limit, cursor: args.cursor });
+    const result = await miroClient.get(apiPath`/boards/${args.board_id}/connectors`, params);
+    return jsonResult(result);
+  }));
 
   server.registerTool("miro_get_connector", {
     description: "Get details of a specific connector",
+    annotations: READ_ONLY,
     inputSchema: {
       board_id: boardIdParam,
       connector_id: connectorIdParam,
     },
-  }, async (args) => {
-    try {
-      const result = await miroClient.get(`/boards/${args.board_id}/connectors/${args.connector_id}`);
-      return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
-    } catch (error) {
-      return handleMiroError(error);
-    }
-  });
+  }, safely(async (args) => {
+    const result = await miroClient.get(apiPath`/boards/${args.board_id}/connectors/${args.connector_id}`);
+    return jsonResult(result);
+  }));
 
   server.registerTool("miro_update_connector", {
     description: "Update an existing connector's endpoints, style, or caption",
+    annotations: CHANGES_EXISTING,
     inputSchema: {
       board_id: boardIdParam,
       connector_id: connectorIdParam,
@@ -120,28 +111,21 @@ export function registerConnectorTools(server: McpServer): void {
       start_stroke_cap: z.enum(["none", "stealth", "diamond", "diamond_filled", "oval", "oval_filled", "arrow", "triangle", "triangle_filled", "erd_one", "erd_many", "erd_one_or_many", "erd_only_one", "erd_zero_or_many", "erd_zero_or_one"]).optional().describe("Start cap style"),
       end_stroke_cap: z.enum(["none", "stealth", "diamond", "diamond_filled", "oval", "oval_filled", "arrow", "triangle", "triangle_filled", "erd_one", "erd_many", "erd_one_or_many", "erd_only_one", "erd_zero_or_many", "erd_zero_or_one"]).optional().describe("End cap style"),
     },
-  }, async (args) => {
-    try {
-      const body = buildConnectorBody(args);
-      const result = await miroClient.patch(`/boards/${args.board_id}/connectors/${args.connector_id}`, body);
-      return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
-    } catch (error) {
-      return handleMiroError(error);
-    }
-  });
+  }, safely(async (args) => {
+    const body = buildConnectorBody(args);
+    const result = await miroClient.patch(apiPath`/boards/${args.board_id}/connectors/${args.connector_id}`, body);
+    return jsonResult(result);
+  }));
 
   server.registerTool("miro_delete_connector", {
     description: "Delete a connector from a Miro board",
+    annotations: CHANGES_EXISTING,
     inputSchema: {
       board_id: boardIdParam,
       connector_id: connectorIdParam,
     },
-  }, async (args) => {
-    try {
-      await miroClient.delete(`/boards/${args.board_id}/connectors/${args.connector_id}`);
-      return { content: [{ type: "text" as const, text: `Connector ${args.connector_id} deleted successfully.` }] };
-    } catch (error) {
-      return handleMiroError(error);
-    }
-  });
+  }, safely(async (args) => {
+    await miroClient.delete(apiPath`/boards/${args.board_id}/connectors/${args.connector_id}`);
+    return textResult(`Connector ${args.connector_id} deleted successfully.`);
+  }));
 }

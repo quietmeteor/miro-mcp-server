@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { miroClient, handleMiroError } from "../miro-client.js";
+import { miroClient, apiPath, safely, jsonResult } from "../miro-client.js";
+import { ADDITIVE, CHANGES_EXISTING } from "../annotations.js";
 import { boardIdParam, itemIdParam, positionSchema, geometrySchema, parentSchema } from "../schemas.js";
 
 function buildFrameBody(args: Record<string, unknown>): Record<string, unknown> {
@@ -33,34 +34,28 @@ const frameInputFields = {
 export function registerFrameTools(server: McpServer): void {
   server.registerTool("miro_create_frame", {
     description: "Create a frame (container) on a Miro board to group items together",
+    annotations: ADDITIVE,
     inputSchema: {
       board_id: boardIdParam,
       ...frameInputFields,
     },
-  }, async (args) => {
-    try {
-      const body = buildFrameBody(args);
-      const result = await miroClient.post(`/boards/${args.board_id}/frames`, body);
-      return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
-    } catch (error) {
-      return handleMiroError(error);
-    }
-  });
+  }, safely(async (args) => {
+    const body = buildFrameBody(args);
+    const result = await miroClient.post(apiPath`/boards/${args.board_id}/frames`, body);
+    return jsonResult(result);
+  }));
 
   server.registerTool("miro_update_frame", {
     description: "Update an existing frame's title, style, or position",
+    annotations: CHANGES_EXISTING,
     inputSchema: {
       board_id: boardIdParam,
       item_id: itemIdParam,
       ...frameInputFields,
     },
-  }, async (args) => {
-    try {
-      const body = buildFrameBody(args);
-      const result = await miroClient.patch(`/boards/${args.board_id}/frames/${args.item_id}`, body);
-      return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
-    } catch (error) {
-      return handleMiroError(error);
-    }
-  });
+  }, safely(async (args) => {
+    const body = buildFrameBody(args);
+    const result = await miroClient.patch(apiPath`/boards/${args.board_id}/frames/${args.item_id}`, body);
+    return jsonResult(result);
+  }));
 }

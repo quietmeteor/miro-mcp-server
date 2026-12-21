@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { miroClient, handleMiroError } from "../miro-client.js";
+import { miroClient, apiPath, safely, jsonResult } from "../miro-client.js";
+import { ADDITIVE, CHANGES_EXISTING } from "../annotations.js";
 import { boardIdParam, itemIdParam, positionSchema, geometrySchema, parentSchema } from "../schemas.js";
 
 function buildCardBody(args: Record<string, unknown>): Record<string, unknown> {
@@ -35,34 +36,28 @@ const cardInputFields = {
 export function registerCardTools(server: McpServer): void {
   server.registerTool("miro_create_card", {
     description: "Create a card on a Miro board with optional title, description, due date, and assignee",
+    annotations: ADDITIVE,
     inputSchema: {
       board_id: boardIdParam,
       ...cardInputFields,
     },
-  }, async (args) => {
-    try {
-      const body = buildCardBody(args);
-      const result = await miroClient.post(`/boards/${args.board_id}/cards`, body);
-      return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
-    } catch (error) {
-      return handleMiroError(error);
-    }
-  });
+  }, safely(async (args) => {
+    const body = buildCardBody(args);
+    const result = await miroClient.post(apiPath`/boards/${args.board_id}/cards`, body);
+    return jsonResult(result);
+  }));
 
   server.registerTool("miro_update_card", {
     description: "Update an existing card's title, description, due date, or style",
+    annotations: CHANGES_EXISTING,
     inputSchema: {
       board_id: boardIdParam,
       item_id: itemIdParam,
       ...cardInputFields,
     },
-  }, async (args) => {
-    try {
-      const body = buildCardBody(args);
-      const result = await miroClient.patch(`/boards/${args.board_id}/cards/${args.item_id}`, body);
-      return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
-    } catch (error) {
-      return handleMiroError(error);
-    }
-  });
+  }, safely(async (args) => {
+    const body = buildCardBody(args);
+    const result = await miroClient.patch(apiPath`/boards/${args.board_id}/cards/${args.item_id}`, body);
+    return jsonResult(result);
+  }));
 }

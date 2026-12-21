@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { miroClient, handleMiroError } from "../miro-client.js";
+import { miroClient, apiPath, safely, jsonResult, textResult } from "../miro-client.js";
+import { ADDITIVE, CHANGES_EXISTING, READ_ONLY } from "../annotations.js";
 import { boardIdParam, itemIdParam, positionSchema, geometrySchema, parentSchema } from "../schemas.js";
 
 const stickyNoteColor = z.enum([
@@ -27,6 +28,7 @@ function buildStickyNoteBody(args: Record<string, unknown>): Record<string, unkn
 export function registerStickyNoteTools(server: McpServer): void {
   server.registerTool("miro_create_sticky_note", {
     description: "Create a sticky note on a Miro board",
+    annotations: ADDITIVE,
     inputSchema: {
       board_id: boardIdParam,
       content: z.string().describe("Text content of the sticky note (supports basic HTML)"),
@@ -38,33 +40,27 @@ export function registerStickyNoteTools(server: McpServer): void {
       geometry: geometrySchema,
       parent: parentSchema,
     },
-  }, async (args) => {
-    try {
-      const body = buildStickyNoteBody(args);
-      const result = await miroClient.post(`/boards/${args.board_id}/sticky_notes`, body);
-      return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
-    } catch (error) {
-      return handleMiroError(error);
-    }
-  });
+  }, safely(async (args) => {
+    const body = buildStickyNoteBody(args);
+    const result = await miroClient.post(apiPath`/boards/${args.board_id}/sticky_notes`, body);
+    return jsonResult(result);
+  }));
 
   server.registerTool("miro_get_sticky_note", {
     description: "Get details of a specific sticky note",
+    annotations: READ_ONLY,
     inputSchema: {
       board_id: boardIdParam,
       item_id: itemIdParam,
     },
-  }, async (args) => {
-    try {
-      const result = await miroClient.get(`/boards/${args.board_id}/sticky_notes/${args.item_id}`);
-      return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
-    } catch (error) {
-      return handleMiroError(error);
-    }
-  });
+  }, safely(async (args) => {
+    const result = await miroClient.get(apiPath`/boards/${args.board_id}/sticky_notes/${args.item_id}`);
+    return jsonResult(result);
+  }));
 
   server.registerTool("miro_update_sticky_note", {
     description: "Update an existing sticky note's content, color, or position",
+    annotations: CHANGES_EXISTING,
     inputSchema: {
       board_id: boardIdParam,
       item_id: itemIdParam,
@@ -77,28 +73,21 @@ export function registerStickyNoteTools(server: McpServer): void {
       geometry: geometrySchema,
       parent: parentSchema,
     },
-  }, async (args) => {
-    try {
-      const body = buildStickyNoteBody(args);
-      const result = await miroClient.patch(`/boards/${args.board_id}/sticky_notes/${args.item_id}`, body);
-      return { content: [{ type: "text" as const, text: JSON.stringify(result, null, 2) }] };
-    } catch (error) {
-      return handleMiroError(error);
-    }
-  });
+  }, safely(async (args) => {
+    const body = buildStickyNoteBody(args);
+    const result = await miroClient.patch(apiPath`/boards/${args.board_id}/sticky_notes/${args.item_id}`, body);
+    return jsonResult(result);
+  }));
 
   server.registerTool("miro_delete_sticky_note", {
     description: "Delete a sticky note from a Miro board",
+    annotations: CHANGES_EXISTING,
     inputSchema: {
       board_id: boardIdParam,
       item_id: itemIdParam,
     },
-  }, async (args) => {
-    try {
-      await miroClient.delete(`/boards/${args.board_id}/sticky_notes/${args.item_id}`);
-      return { content: [{ type: "text" as const, text: `Sticky note ${args.item_id} deleted successfully.` }] };
-    } catch (error) {
-      return handleMiroError(error);
-    }
-  });
+  }, safely(async (args) => {
+    await miroClient.delete(apiPath`/boards/${args.board_id}/sticky_notes/${args.item_id}`);
+    return textResult(`Sticky note ${args.item_id} deleted successfully.`);
+  }));
 }

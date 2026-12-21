@@ -2,6 +2,8 @@
   "name": "miro-mcp-server",
   "version": "1.0.0",
   "description": "MCP server for Miro whiteboard operations",
+  "license": "MIT",
+  "author": "Andrii Dumitrashchuk",
   "type": "module",
   "bin": {
     "miro-mcp-server": "./build/index.js"
@@ -9,7 +11,8 @@
   "scripts": {
     "build": "tsc",
     "start": "node build/index.js",
-    "dev": "tsc --watch"
+    "dev": "tsc --watch",
+    "test": "npm run build && node --test test/*.test.mjs"
   },
   "files": [
     "build"
@@ -21,5 +24,8 @@
   "devDependencies": {
     "@types/node": "^22.0.0",
     "typescript": "^5.8.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

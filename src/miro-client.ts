@@ -15,6 +15,22 @@ export class MiroApiError extends Error {
   }
 }
 
+/**
+ * Build an API path, URL-encoding every interpolated value.
+ * IDs come from the model, so a malformed one must not be able to change
+ * which endpoint is called (e.g. an ID containing "/" or "?").
+ */
+export function apiPath(
+  strings: TemplateStringsArray,
+  ...values: Array<string | number>
+): string {
+  return strings.reduce(
+    (out, part, i) =>
+      out + part + (i < values.length ? encodeURIComponent(String(values[i])) : ""),
+    "",
+  );
+}
+
 export class MiroClient {
   private readonly baseUrl = "https://api.miro.com/v2";
   private readonly token: string;
@@ -97,4 +113,43 @@ export function handleMiroError(error: unknown): CallToolResult {
     content: [{ type: "text", text: `Unexpected error: ${msg}` }],
     isError: true,
   };
+}
+
+
+/** Return a Miro response to the model as pretty-printed JSON. */
+export function jsonResult(data: unknown): CallToolResult {
+  return { content: [{ type: "text", text: JSON.stringify(data, null, 2) }] };
+}
+
+/** Return a short confirmation message to the model. */
+export function textResult(text: string): CallToolResult {
+  return { content: [{ type: "text", text }] };
+}
+
+/**
+ * Wrap a tool handler so any failure comes back as an MCP error result the
+ * model can read, instead of an exception. Every tool goes through this, so
+ * error handling lives in one place.
+ */
+export function safely<A>(
+  handler: (args: A) => Promise<CallToolResult>,
+): (args: A) => Promise<CallToolResult> {
+  return async (args: A) => {
+    try {
+      return await handler(args);
+    } catch (error) {
+      return handleMiroError(error);
+    }
+  };
+}
+
+/** Build query parameters from optional values, skipping the ones not set. */
+export function queryParams(
+  values: Record<string, string | number | undefined>,
+): Record<string, string> {
+  const params: Record<string, string> = {};
+  for (const [key, value] of Object.entries(values)) {
+    if (value !== undefined && value !== "") params[key] = String(value);
+  }
+  return params;
 }
